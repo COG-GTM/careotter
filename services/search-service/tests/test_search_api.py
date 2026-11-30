@@ -45,6 +45,9 @@ class TestSearchEndpoint:
 
     def test_search_queries_both_indices_in_one_request(self, client, mock_meilisearch_client):
         """An untyped search sends one multi-search request covering both indices."""
+        import meilisearch
+
+        mock_meilisearch_client.config = meilisearch.config.Config("http://meili.test")
         mock_meilisearch_client.http.post.return_value = {
             "results": [
                 {"estimatedTotalHits": 3, "hits": [{"id": "d1", "title": "Doc", "type": "document"}]},
@@ -58,6 +61,7 @@ class TestSearchEndpoint:
         assert data["total"] == 5
         assert [r["id"] for r in data["results"]] == ["d1", "f1"]
         mock_meilisearch_client.http.post.assert_called_once()
+        assert mock_meilisearch_client.http.post.call_args.args[0] == "multi-search"
         queries = mock_meilisearch_client.http.post.call_args.kwargs["body"]["queries"]
         assert [q["indexUid"] for q in queries] == ["test-otterworks-documents", "test-otterworks-files"]
         assert all(q["q"] == "test" and q["filter"] == 'owner_id = "user-1"' for q in queries)
