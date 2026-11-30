@@ -170,13 +170,16 @@ class MeiliSearchService:
         all_hits: list[SearchHit] = []
         total = 0
 
-        for index_name in indices_to_search:
-            index = self.client.index(index_name)
-            try:
-                result = index.search(query, search_params)
-            except meilisearch.errors.MeilisearchApiError as exc:
-                logger.warning("search_filter_error", index=index_name, error=str(exc))
-                raise ValueError(f"Invalid search filter: {exc}") from exc
+        try:
+            # Raw POST: client.multi_search() always sends "federation", which Meilisearch v1.6 rejects.
+            results = self.client.http.post(
+                self.client.config.paths.multi_search,
+                body={"queries": [{"indexUid": name, "q": query, **search_params} for name in indices_to_search]},
+            )["results"]
+        except meilisearch.errors.MeilisearchApiError as exc:
+            logger.warning("search_filter_error", indices=indices_to_search, error=str(exc))
+            raise ValueError(f"Invalid search filter: {exc}") from exc
+        for index_name, result in zip(indices_to_search, results):
             total += result["estimatedTotalHits"]
             for hit in result["hits"]:
                 all_hits.append(self._parse_hit(hit, index_name))
