@@ -90,10 +90,10 @@ class TestSearchEndpoint:
 
     def test_search_pagination(self, client, mock_meilisearch_client):
         """Untyped pagination fetches page * size from each index and slices the merged hits."""
-        docs = [{"id": f"d{i}", "title": "Doc", "type": "document"} for i in range(20)]
-        files = [{"id": f"f{i}", "name": "file.pdf", "type": "file"} for i in range(5)]
+        docs = [{"id": f"d{i}", "title": "Doc", "type": "document"} for i in range(15)]
+        files = [{"id": f"f{i}", "name": "file.pdf", "type": "file"} for i in range(10)]
         mock_meilisearch_client.http.post.return_value = {
-            "results": [{"estimatedTotalHits": 20, "hits": docs}, {"estimatedTotalHits": 5, "hits": files}]
+            "results": [{"estimatedTotalHits": 15, "hits": docs}, {"estimatedTotalHits": 10, "hits": files}]
         }
 
         response = client.get("/api/v1/search/?q=test&page=2&size=10")
@@ -102,7 +102,7 @@ class TestSearchEndpoint:
         assert data["page"] == 2
         assert data["page_size"] == 10
         assert data["total"] == 25
-        assert [r["id"] for r in data["results"]] == [f"d{i}" for i in range(10, 20)]
+        assert [r["id"] for r in data["results"]] == [f"d{i}" for i in range(10, 15)] + [f"f{i}" for i in range(5)]
         queries = mock_meilisearch_client.http.post.call_args.kwargs["body"]["queries"]
         assert all(q["limit"] == 20 and q["offset"] == 0 for q in queries)
 
