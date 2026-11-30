@@ -76,22 +76,24 @@ class TestSearchEndpoint:
         assert "Invalid search filter" in response.get_json()["error"]
 
     def test_search_with_type_filter(self, client, mock_meilisearch_client):
-        """Search with type filter."""
-        mock_index = mock_meilisearch_client.index.return_value
-        mock_index.search.return_value = {
-            "estimatedTotalHits": 0,
-            "hits": [],
+        """Search with type filter queries only the files index."""
+        mock_meilisearch_client.http.post.return_value = {
+            "results": [{"estimatedTotalHits": 1, "hits": [{"id": "f1", "name": "file.pdf", "type": "file"}]}]
         }
 
         response = client.get("/api/v1/search/?q=test&type=file")
         assert response.status_code == 200
+        assert [r["id"] for r in response.get_json()["results"]] == ["f1"]
+        queries = mock_meilisearch_client.http.post.call_args.kwargs["body"]["queries"]
+        assert [q["indexUid"] for q in queries] == ["test-otterworks-files"]
+        assert queries[0]["filter"] == 'type = "file"'
 
     def test_search_pagination(self, client, mock_meilisearch_client):
-        """Search with pagination params."""
-        mock_index = mock_meilisearch_client.index.return_value
-        mock_index.search.return_value = {
-            "estimatedTotalHits": 0,
-            "hits": [],
+        """Untyped pagination fetches page * size from each index and slices the merged hits."""
+        docs = [{"id": f"d{i}", "title": "Doc", "type": "document"} for i in range(20)]
+        files = [{"id": f"f{i}", "name": "file.pdf", "type": "file"} for i in range(5)]
+        mock_meilisearch_client.http.post.return_value = {
+            "results": [{"estimatedTotalHits": 20, "hits": docs}, {"estimatedTotalHits": 5, "hits": files}]
         }
 
         response = client.get("/api/v1/search/?q=test&page=2&size=10")
@@ -99,6 +101,10 @@ class TestSearchEndpoint:
         data = response.get_json()
         assert data["page"] == 2
         assert data["page_size"] == 10
+        assert data["total"] == 25
+        assert [r["id"] for r in data["results"]] == [f"d{i}" for i in range(10, 20)]
+        queries = mock_meilisearch_client.http.post.call_args.kwargs["body"]["queries"]
+        assert all(q["limit"] == 20 and q["offset"] == 0 for q in queries)
 
     def test_search_invalid_page(self, client):
         """Search with non-numeric page returns 400."""
